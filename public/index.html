@@ -1821,21 +1821,13 @@
       <section class="os-block" id="dnsHelpCard">
         <header class="os-block-head"><h3>Instruções de configuração DNS</h3></header>
           <ol class="os-steps">
-            <li><strong>No Railway (obrigatório):</strong> Projeto → seu serviço → <strong>Networking</strong> → <strong>+ Custom Domain</strong> → adicione o domínio (ex: <code>cloaker.seudominio.com</code> ou <code>iniiciopropo.sbs</code>). Sem isso, o domínio não chega ao seu app.</li>
-            <li><strong>Tenha um domínio</strong> (ex: meusite.com.br). Você pode usar um subdomínio (ex: cloaker.meusite.com.br ou go.meusite.com.br).</li>
-            <li><strong>Acesse o painel do seu provedor de DNS</strong> (onde o domínio está registrado: Registro.br, Cloudflare, GoDaddy, HostGator, etc.).</li>
-            <li><strong>Crie um registro CNAME:</strong>
-              <ul>
-                <li><strong>Nome/Host:</strong> o subdomínio que você quer usar (ex: <code>cloaker</code> ou <code>go</code>). Se for usar o domínio raiz (meusite.com.br), use <code>@</code> ou consulte a documentação do seu DNS – alguns exigem A/ALIAS em vez de CNAME.</li>
-                <li><strong>Valor/Destino:</strong> aponte para o domínio do seu app no Railway, ex: <code>cloaker-pro-novo-production.up.railway.app</code> (veja em Railway → Networking).</li>
-              </ul>
-            </li>
-            <li><strong>Aguarde a propagação do DNS</strong> (pode levar de alguns minutos a 48 horas). Você pode testar com <code>nslookup cloaker.seudominio.com</code> no terminal.</li>
-            <li><strong>Use HTTPS:</strong> se seu provedor oferecer SSL (ex: Cloudflare “Flexible” ou “Full”), ative. A URL final deve ser <code>https://cloaker.seudominio.com</code>.</li>
-            <li><strong>No painel, em Configurações</strong>, preencha o campo acima com a URL completa, por exemplo: <code>https://cloaker.seudominio.com</code> (sem barra no final). Clique em <strong>Salvar</strong>.</li>
-            <li>Pronto. Ao gerar links em <strong>Campanhas</strong> ou <strong>Links</strong>, os endereços usarão o prefixo escolhido acima (ex: <code>https://cloaker.seudominio.com/r/XXXXX</code> ou <code>/l/XXXXX</code>).</li>
+            <li><strong>Conecte uma vez em Domínios:</strong> cole o token da Cloudflare e a chave de API do Render. O painel passa a publicar o domínio e gravar o DNS sozinho.</li>
+            <li><strong>Cadastre o domínio</strong> (ex: <code>go.seudominio.com</code> ou o domínio raiz). Se a zona estiver na Cloudflare conectada, o CNAME sai em DNS only, com a nuvem cinza.</li>
+            <li><strong>Se o DNS não estiver na Cloudflare</strong>, crie o CNAME no provedor: nome do host, valor o destino que aparece em Domínios (ex: <code>cloaker-pro.onrender.com</code>).</li>
+            <li><strong>Deixe a nuvem cinza</strong> até o Render emitir o certificado. Depois disso o HTTPS fica em <code>https://go.seudominio.com</code>.</li>
+            <li>Pronto. Ao gerar links em <strong>Campanhas</strong> ou <strong>Links</strong>, escolha esse domínio.</li>
           </ol>
-          <p class="os-note">Cadastre em <strong>Domínios</strong>, use o destino CNAME no DNS e escolha o domínio ao gerar o link em Campanhas.</p>
+          <p class="os-note">A automação só grava DNS quando o domínio realmente está na conta Cloudflare conectada. Outros provedores continuam manuais.</p>
       </section>
       <section class="os-block" id="backupCard" style="display: none;">
         <header class="os-block-head"><h3>Backup do banco (admin)</h3></header>
@@ -2118,23 +2110,66 @@
       <div class="ops-toolbar">
         <p class="last-update">Hosts usados nos links públicos</p>
         <div class="ops-toolbar-end">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="syncRailwayDomains()"><i class="ri-refresh-line"></i> Sincronizar</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="syncDomainsBtn" onclick="syncRailwayDomains()"><i class="ri-refresh-line"></i> Sincronizar</button>
           <span id="syncRailwayMsg" style="font-size: 12px;"></span>
-          <button class="btn btn-primary" onclick="document.getElementById('domainModal').classList.add('active')"><i class="ri-add-line"></i> Cadastrar domínio</button>
+          <button class="btn btn-primary" onclick="openDomainModal()"><i class="ri-add-line"></i> Cadastrar domínio</button>
         </div>
       </div>
       <div class="os-page">
-        <section class="os-block" style="border-top:0;">
+        <section class="os-block dns-connect" id="domainIntegrationsCard" style="display:none;border-top:0;">
+          <header class="os-block-head">
+            <h3>Automação de domínio</h3>
+            <span class="dns-kicker" id="dnsCnameKicker">Destino CNAME</span>
+          </header>
+          <p class="os-note">Conecte uma vez. Ao cadastrar um domínio, o painel vê se ele está na Cloudflare, grava o CNAME em nuvem cinza e publica no Render.</p>
+          <div class="dns-connect-grid">
+            <article class="dns-connect-card">
+              <div class="dns-connect-top">
+                <div>
+                  <p class="dns-connect-label">Cloudflare</p>
+                  <h4>DNS automático</h4>
+                </div>
+                <span class="dns-pill" id="cfStatusPill">Desconectada</span>
+              </div>
+              <p class="dns-connect-copy">Token com <strong>Zone.Read</strong> e <strong>Zone.DNS Edit</strong>. Fica criptografado no banco e não volta para a tela.</p>
+              <label class="form-label" for="cloudflareTokenInput">Token da API</label>
+              <input type="password" class="form-input" id="cloudflareTokenInput" autocomplete="off" placeholder="Cole o token e conecte">
+              <div class="dns-connect-actions">
+                <button type="button" class="btn btn-primary btn-sm" onclick="connectCloudflare()"><i class="ri-link"></i> Conectar Cloudflare</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="cfDisconnectBtn" onclick="disconnectCloudflare()" style="display:none;">Desconectar</button>
+              </div>
+              <p class="dns-connect-msg" id="cfConnectMsg"></p>
+            </article>
+            <article class="dns-connect-card">
+              <div class="dns-connect-top">
+                <div>
+                  <p class="dns-connect-label">Render</p>
+                  <h4>Publicar HTTPS</h4>
+                </div>
+                <span class="dns-pill" id="renderStatusPill">Desconectado</span>
+              </div>
+              <p class="dns-connect-copy">Chave em Render → Account Settings → API Keys. O serviço já informa o próprio ID em produção.</p>
+              <label class="form-label" for="renderApiKeyInput">Chave de API</label>
+              <input type="password" class="form-input" id="renderApiKeyInput" autocomplete="off" placeholder="rnd_…">
+              <div class="dns-connect-actions">
+                <button type="button" class="btn btn-primary btn-sm" onclick="connectRender()"><i class="ri-link"></i> Conectar Render</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="renderDisconnectBtn" onclick="disconnectRender()" style="display:none;">Desconectar</button>
+              </div>
+              <p class="dns-connect-msg" id="renderConnectMsg"></p>
+            </article>
+          </div>
+        </section>
+        <section class="os-block">
           <header class="os-block-head"><h3>Configuração DNS</h3></header>
-          <p class="os-note">Cada linha mostra se o domínio está no Railway. CNAME e TXT vêm daqui. Cole os dois no DNS. Use <strong>Só no painel</strong> no cadastro quando ainda não quiser publicar.</p>
-          <p class="os-note">CNAME: Nome <code>@</code>, Valor: o que aparece na coluna. TXT: Nome <code>_railway-verify</code>, Valor: o token da coluna.</p>
-          <p class="os-note">Se o TXT não aparecer na sincronização, use <strong>Colar TXT</strong> na linha do domínio. <button type="button" class="btn btn-sm btn-secondary" onclick="window.open('/api/domains/railway-raw','_blank')"><i class="ri-external-link-line"></i> Ver resposta bruta</button> <button type="button" class="btn btn-sm btn-secondary" onclick="copyRailwayRaw()"><i class="ri-file-copy-line"></i> Copiar resposta</button></p>
+          <p class="os-note" id="domainsHelpPrimary">Cada linha mostra se o domínio já está publicado. Com a Cloudflare conectada, o CNAME é gravado daqui.</p>
+          <p class="os-note" id="domainsHelpSecondary">CNAME em DNS only: Nome <code>@</code> no domínio raiz, ou o subdomínio. Valor: o destino da coluna. Deixe a nuvem cinza até o certificado sair.</p>
+          <p class="os-note" id="domainsHelpRailway" style="display:none;">TXT: Nome <code>_railway-verify</code>, Valor: o token da coluna. Se o TXT não aparecer, use <strong>Colar TXT</strong>. <button type="button" class="btn btn-sm btn-secondary" onclick="window.open('/api/domains/railway-raw','_blank')"><i class="ri-external-link-line"></i> Ver resposta bruta</button> <button type="button" class="btn btn-sm btn-secondary" onclick="copyRailwayRaw()"><i class="ri-file-copy-line"></i> Copiar resposta</button></p>
         </section>
         <section class="ops-ledger">
           <div class="ops-ledger-bar"><h2>Domínios</h2></div>
           <div class="table-container ops-table">
             <table>
-              <thead><tr><th>Descrição</th><th>Domínio</th><th>Railway</th><th>CNAME (Valor)</th><th>TXT Verificação</th><th>Cadastrado em</th><th>Propagação</th><th>Ações</th></tr></thead>
+              <thead id="domainsTableHead"><tr><th>Descrição</th><th>Domínio</th><th>Publicação</th><th>DNS</th><th>CNAME (Valor)</th><th>Cadastrado em</th><th>Propagação</th><th>Ações</th></tr></thead>
               <tbody id="domainsTable"><tr><td colspan="8" class="loading"><div class="spinner"></div></td></tr></tbody>
             </table>
           </div>
@@ -2361,7 +2396,7 @@
 
   <!-- Modal Cadastrar domínio -->
   <div class="modal" id="domainModal">
-    <div class="modal-content" style="max-width: 450px;">
+    <div class="modal-content" style="max-width: 480px;">
       <div class="modal-header"><h3>Cadastrar domínio</h3><button class="modal-close" onclick="document.getElementById('domainModal').classList.remove('active')">&times;</button></div>
       <div class="modal-body">
         <div class="form-group">
@@ -2371,11 +2406,12 @@
         </div>
         <div class="form-group">
           <label class="form-label">Domínio (ex: cloaker.seudominio.com)</label>
-          <input type="text" class="form-input" id="newDomainName" placeholder="cloaker.seudominio.com">
+          <input type="text" class="form-input" id="newDomainName" placeholder="cloaker.seudominio.com" onblur="detectDomainHost()">
+          <p class="dns-detect" id="domainDetectMsg">Ao sair do campo, o painel confere se o domínio está na Cloudflare conectada.</p>
         </div>
         <label class="radio-label" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:14px;">
           <input type="checkbox" id="newDomainLinkRailway" checked>
-          <span>Publicar no Railway agora. Desmarque para guardar só no painel e publicar depois.</span>
+          <span id="newDomainPublishLabel">Publicar agora e configurar o DNS. Desmarque para guardar só no painel.</span>
         </label>
         <button class="btn btn-primary" onclick="addDomain()"><i class="ri-save-line"></i> Cadastrar</button>
         <span id="domainMsg" style="margin-left: 10px; font-size: 13px;"></span>
@@ -2962,7 +2998,7 @@
       if (sectionId === 'fallbackstatus') loadFallbackStatus();
       if (sectionId === 'visitors') loadVisitors();
       if (sectionId === 'reports') loadReports();
-      if (sectionId === 'domains') loadDomains();
+      if (sectionId === 'domains') { loadDomains(); loadDomainIntegrations(); }
       if (sectionId === 'pages') loadPages();
       if (sectionId === 'invite') loadInviteSection();
       if (sectionId === 'script') loadScriptSection();
@@ -6225,6 +6261,8 @@
 
     let cnameTargetCache = '';
     let domainsList = [];
+    let domainHostingCache = 'none';
+    let domainIntegrationsCache = null;
     let pagesList = [];
 
     function getLinkBaseUrl(domainHost) {
@@ -6600,10 +6638,158 @@
     function fallbackCopy(text) {
       const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); alert('Destino CNAME copiado.'); } catch (e) {} document.body.removeChild(ta);
     }
+    function isAdminUser() {
+      return !!(currentUser && currentUser.role === 'admin');
+    }
+
+    function setPill(id, on, onText, offText, warn) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = on ? onText : offText;
+      el.classList.toggle('is-on', !!on);
+      el.classList.toggle('is-warn', !!warn && !on);
+    }
+
+    function applyDomainHostingUi(hosting, integrations) {
+      domainHostingCache = hosting || 'none';
+      domainIntegrationsCache = integrations || domainIntegrationsCache;
+      const card = document.getElementById('domainIntegrationsCard');
+      if (card) card.style.display = isAdminUser() ? 'block' : 'none';
+      const kicker = document.getElementById('dnsCnameKicker');
+      if (kicker) kicker.textContent = cnameTargetCache ? ('CNAME → ' + cnameTargetCache) : 'Destino CNAME';
+      const railwayHelp = document.getElementById('domainsHelpRailway');
+      if (railwayHelp) railwayHelp.style.display = domainHostingCache === 'railway' ? 'block' : 'none';
+      const syncBtn = document.getElementById('syncDomainsBtn');
+      if (syncBtn) syncBtn.style.display = domainHostingCache === 'railway' && isAdminUser() ? '' : 'none';
+      const publishLabel = document.getElementById('newDomainPublishLabel');
+      if (publishLabel) {
+        publishLabel.textContent = domainHostingCache === 'render'
+          ? 'Publicar no Render e gravar o DNS na Cloudflare. Desmarque para guardar só no painel.'
+          : 'Publicar agora e configurar o DNS. Desmarque para guardar só no painel.';
+      }
+      const cfOn = !!(integrations && integrations.cloudflareConnected);
+      const renderOn = !!(integrations && integrations.renderConnected);
+      setPill('cfStatusPill', cfOn, 'Conectada', 'Desconectada');
+      setPill('renderStatusPill', renderOn, 'Conectado', integrations && integrations.renderKeySaved ? 'Falta o serviço' : 'Desconectado', integrations && integrations.renderKeySaved);
+      const cfOff = document.getElementById('cfDisconnectBtn');
+      const rdOff = document.getElementById('renderDisconnectBtn');
+      if (cfOff) cfOff.style.display = cfOn ? '' : 'none';
+      if (rdOff) rdOff.style.display = (integrations && integrations.renderKeySaved) ? '' : 'none';
+    }
+
+    async function loadDomainIntegrations() {
+      if (!isAdminUser()) {
+        applyDomainHostingUi(domainHostingCache, null);
+        return;
+      }
+      try {
+        const res = await apiGet('/api/domains/integrations');
+        if (!res) return;
+        const data = await res.json();
+        if (data.cnameTarget) cnameTargetCache = data.cnameTarget;
+        applyDomainHostingUi(data.hosting, data);
+      } catch (e) {}
+    }
+
+    function openDomainModal() {
+      const modal = document.getElementById('domainModal');
+      const detect = document.getElementById('domainDetectMsg');
+      const msg = document.getElementById('domainMsg');
+      const name = document.getElementById('newDomainName');
+      const desc = document.getElementById('newDomainDesc');
+      const publish = document.getElementById('newDomainLinkRailway');
+      if (name) name.value = '';
+      if (desc) desc.value = '';
+      if (publish) publish.checked = true;
+      if (detect) detect.textContent = 'Ao sair do campo, o painel confere se o domínio está na Cloudflare conectada.';
+      if (msg) msg.textContent = '';
+      if (modal) modal.classList.add('active');
+    }
+
+    async function detectDomainHost() {
+      const input = document.getElementById('newDomainName');
+      const detect = document.getElementById('domainDetectMsg');
+      const name = (input && input.value || '').trim();
+      if (!detect) return;
+      if (!name) {
+        detect.textContent = 'Ao sair do campo, o painel confere se o domínio está na Cloudflare conectada.';
+        return;
+      }
+      if (!isAdminUser()) {
+        detect.textContent = 'O cadastro entra no painel. A publicação e o DNS ficam com um admin.';
+        return;
+      }
+      detect.textContent = 'Consultando a Cloudflare...';
+      try {
+        const res = await fetch('/api/domains/detect?domain=' + encodeURIComponent(name), { credentials: 'include' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { detect.textContent = data.error || 'Não deu para consultar agora.'; return; }
+        if (!data.connected) detect.textContent = 'Cloudflare desconectada. O domínio entra no painel; o CNAME fica manual até você conectar.';
+        else if (data.found) detect.textContent = 'Encontrado na zona ' + data.zone + '. Ao cadastrar, o CNAME vai para ' + (data.cnameTarget || 'o host do app') + ' em nuvem cinza.';
+        else detect.textContent = data.error || 'Este domínio não está nas zonas da Cloudflare conectada. O CNAME precisa ser criado no provedor de DNS.';
+      } catch (e) {
+        detect.textContent = 'Erro de conexão ao consultar o DNS.';
+      }
+    }
+
+    async function connectCloudflare() {
+      const input = document.getElementById('cloudflareTokenInput');
+      const msg = document.getElementById('cfConnectMsg');
+      const token = (input && input.value || '').trim();
+      if (!token) { if (msg) msg.textContent = 'Cole o token da Cloudflare.'; return; }
+      if (msg) msg.textContent = 'Validando token...';
+      try {
+        const res = await fetch('/api/domains/integrations/cloudflare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ token }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { if (msg) msg.textContent = data.error || 'Token recusado.'; return; }
+        if (input) input.value = '';
+        if (msg) msg.textContent = data.message || 'Cloudflare conectada.';
+        loadDomainIntegrations();
+      } catch (e) { if (msg) msg.textContent = 'Erro de conexão'; }
+    }
+
+    async function disconnectCloudflare() {
+      if (!confirm('Desconectar a Cloudflare? Os próximos domínios voltam ao CNAME manual.')) return;
+      const msg = document.getElementById('cfConnectMsg');
+      try {
+        const res = await fetch('/api/domains/integrations/cloudflare', { method: 'DELETE', credentials: 'include' });
+        if (res.ok) { if (msg) msg.textContent = 'Cloudflare desconectada.'; loadDomainIntegrations(); }
+        else if (msg) msg.textContent = 'Não foi possível desconectar.';
+      } catch (e) { if (msg) msg.textContent = 'Erro de conexão'; }
+    }
+
+    async function connectRender() {
+      const input = document.getElementById('renderApiKeyInput');
+      const msg = document.getElementById('renderConnectMsg');
+      const apiKey = (input && input.value || '').trim();
+      if (!apiKey) { if (msg) msg.textContent = 'Cole a chave de API do Render.'; return; }
+      if (msg) msg.textContent = 'Validando chave...';
+      try {
+        const res = await fetch('/api/domains/integrations/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ apiKey }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { if (msg) msg.textContent = data.error || 'Chave recusada.'; return; }
+        if (input) input.value = '';
+        if (msg) msg.textContent = data.message || 'Render conectado.';
+        loadDomainIntegrations();
+        loadDomains();
+      } catch (e) { if (msg) msg.textContent = 'Erro de conexão'; }
+    }
+
+    async function disconnectRender() {
+      if (!confirm('Desconectar o Render? Os próximos domínios não serão publicados automaticamente.')) return;
+      const msg = document.getElementById('renderConnectMsg');
+      try {
+        const res = await fetch('/api/domains/integrations/render', { method: 'DELETE', credentials: 'include' });
+        if (res.ok) { if (msg) msg.textContent = 'Render desconectado.'; loadDomainIntegrations(); loadDomains(); }
+        else if (msg) msg.textContent = 'Não foi possível desconectar.';
+      } catch (e) { if (msg) msg.textContent = 'Erro de conexão'; }
+    }
+
     async function loadDomains() {
       const tbody = document.getElementById('domainsTable');
       const empty = document.getElementById('domainsEmpty');
       const ph = document.getElementById('cnameTargetPlaceholder');
+      const head = document.getElementById('domainsTableHead');
       if (!tbody) return;
       try {
         const res = await apiGet('/api/domains');
@@ -6612,9 +6798,15 @@
         const list = data.domains || (Array.isArray(data) ? data : []);
         domainsList = list;
         cnameTargetCache = data.cnameTarget || '';
+        applyDomainHostingUi(data.hosting, data.integrations);
         if (ph) ph.textContent = cnameTargetCache || '(cada domínio mostra o valor na tabela abaixo)';
+        const railwayMode = data.hosting === 'railway';
+        if (head) {
+          head.innerHTML = railwayMode
+            ? '<tr><th>Descrição</th><th>Domínio</th><th>Railway</th><th>CNAME (Valor)</th><th>TXT Verificação</th><th>Cadastrado em</th><th>Propagação</th><th>Ações</th></tr>'
+            : '<tr><th>Descrição</th><th>Domínio</th><th>Publicação</th><th>DNS</th><th>CNAME (Valor)</th><th>Cadastrado em</th><th>Propagação</th><th>Ações</th></tr>';
+        }
         
-        // Atualizar dropdowns de domínio
         const quickDomainSelect = document.getElementById('quickDomainSelect');
         if (quickDomainSelect) {
           const currentVal = quickDomainSelect.value;
@@ -6628,25 +6820,40 @@
           return;
         }
         if (empty) empty.style.display = 'none';
-        const target = cnameTargetCache || 'seu-app.up.railway.app';
+        const target = cnameTargetCache || '';
         tbody.innerHTML = list.map(d => {
-        var cnameVal = d.railway_cname_target || target;
-        if (!cnameVal) cnameVal = '(sincronize com Railway)';
-        var txtVal = d.railway_txt_verify || '(sincronize com Railway)';
-        var cnameEsc = (cnameVal || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        var txtEsc = (txtVal || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        var cnameJs = (d.railway_cname_target || target || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        var copyCnameBtn = (d.railway_cname_target || target) ? '<button type="button" class="btn btn-sm btn-secondary" onclick="copyDomainCname(' + d.id + ')" title="Copiar CNAME"><i class="ri-file-copy-line"></i></button>' : '';
-        var copyTxtBtn = d.railway_txt_verify ? '<button type="button" class="btn btn-sm btn-secondary" onclick="copyDomainTxt(' + d.id + ')" title="Copiar TXT"><i class="ri-file-copy-line"></i></button>' : '';
-        var railwayCell = d.on_railway === true
-          ? '<span style="color:var(--success);font-size:12px;font-weight:600;">No Railway</span>'
-          : (d.on_railway === false
-            ? '<span style="color:var(--warning);font-size:12px;font-weight:600;">Só no painel</span> <button type="button" class="btn btn-sm btn-secondary" onclick="publishDomainRailway(' + d.id + ')">Publicar</button>'
-            : '<span style="color:var(--text-tertiary);font-size:12px;">Não conferido</span>');
-        var colarTxtBtn = '<button type="button" class="btn btn-sm btn-secondary" onclick="colarTxtDomain(' + d.id + ')" title="Colar TXT"><i class="ri-clipboard-line"></i></button>';
-        var descEsc = (d.description || '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        var cnameVal = d.railway_cname_target || d.cname_target || target || '—';
+        var txtVal = d.railway_txt_verify || '—';
+        var cnameEsc = escapeHtml(cnameVal);
+        var txtEsc = escapeHtml(txtVal);
+        var domainJs = String(d.domain || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        var cnameJs = String(d.railway_cname_target || d.cname_target || target || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        var copyCnameBtn = (d.railway_cname_target || d.cname_target || target) ? '<button type="button" class="btn btn-sm btn-secondary" onclick="copyDomainCname(' + d.id + ')" title="Copiar CNAME"><i class="ri-file-copy-line"></i></button>' : '';
+        var descEsc = escapeHtml(d.description || '-');
         var createdAt = d.created_at ? (function () { try { var t = new Date(d.created_at); return isNaN(t.getTime()) ? '-' : t.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return '-'; } })() : '-';
-        return '<tr><td>' + descEsc + '</td><td><code>' + (d.domain || '') + '</code></td><td>' + railwayCell + '</td><td><code id="cnameVal-' + d.id + '" style="font-size:11px;word-break:break-all">' + cnameEsc + '</code> ' + copyCnameBtn + '</td><td><code id="txtVal-' + d.id + '" style="font-size:11px;word-break:break-all">' + txtEsc + '</code> ' + copyTxtBtn + ' ' + colarTxtBtn + '</td><td style="white-space:nowrap;font-size:12px">' + createdAt + '</td><td><button type="button" class="btn btn-sm btn-secondary" onclick="checkDomainDns(\'' + (d.domain || '').replace(/'/g, "\\'") + '\', ' + d.id + ', \'' + cnameJs + '\')" title="Verificar"><i class="ri-search-line"></i> Verificar</button><span id="dnsResult-' + d.id + '" style="margin-left:6px;font-size:12px"></span></td><td><button type="button" class="btn btn-sm btn-danger" onclick="deleteDomain(' + d.id + ')"><i class="ri-delete-bin-line"></i></button></td></tr>';
+        var publishCell;
+        if (railwayMode) {
+          publishCell = d.on_railway === true
+            ? '<span class="dns-pill is-on">No Railway</span>'
+            : (d.on_railway === false
+              ? '<span class="dns-pill is-warn">Só no painel</span> <button type="button" class="btn btn-sm btn-secondary" onclick="publishDomainRailway(' + d.id + ')">Publicar</button>'
+              : '<span class="dns-pill">Não conferido</span>');
+        } else {
+          publishCell = d.on_render === true
+            ? '<span class="dns-pill is-on">' + (d.render_status === 'verified' ? 'HTTPS ok' : 'No Render') + '</span>'
+            : '<span class="dns-pill is-warn">Só no painel</span>' + (isAdminUser() ? ' <button type="button" class="btn btn-sm btn-secondary" onclick="publishDomainRailway(' + d.id + ')">Publicar</button>' : '');
+        }
+        var dnsCell = '<div class="dns-row-actions"><button type="button" class="btn btn-sm btn-secondary" onclick="applyDomainCloudflare(' + d.id + ')">Gravar DNS</button></div>';
+        var actions = '<div class="dns-row-actions">';
+        if (!railwayMode) actions += '<button type="button" class="btn btn-sm btn-secondary" onclick="verifyDomainRender(' + d.id + ')" title="Pedir verificação no Render"><i class="ri-shield-check-line"></i></button>';
+        actions += '<button type="button" class="btn btn-sm btn-danger" onclick="deleteDomain(' + d.id + ')"><i class="ri-delete-bin-line"></i></button></div>';
+        var verifyBtn = '<button type="button" class="btn btn-sm btn-secondary" onclick="checkDomainDns(\'' + domainJs + '\', ' + d.id + ', \'' + cnameJs + '\')" title="Verificar"><i class="ri-search-line"></i> Verificar</button><span id="dnsResult-' + d.id + '" style="margin-left:6px;font-size:12px"></span>';
+        if (railwayMode) {
+          var copyTxtBtn = d.railway_txt_verify ? '<button type="button" class="btn btn-sm btn-secondary" onclick="copyDomainTxt(' + d.id + ')" title="Copiar TXT"><i class="ri-file-copy-line"></i></button>' : '';
+          var colarTxtBtn = '<button type="button" class="btn btn-sm btn-secondary" onclick="colarTxtDomain(' + d.id + ')" title="Colar TXT"><i class="ri-clipboard-line"></i></button>';
+          return '<tr><td>' + descEsc + '</td><td><code>' + escapeHtml(d.domain || '') + '</code></td><td>' + publishCell + '</td><td><code id="cnameVal-' + d.id + '" style="font-size:11px;word-break:break-all">' + cnameEsc + '</code> ' + copyCnameBtn + '</td><td><code id="txtVal-' + d.id + '" style="font-size:11px;word-break:break-all">' + txtEsc + '</code> ' + copyTxtBtn + ' ' + colarTxtBtn + '</td><td style="white-space:nowrap;font-size:12px">' + createdAt + '</td><td>' + verifyBtn + '</td><td>' + actions + '</td></tr>';
+        }
+        return '<tr><td>' + descEsc + '</td><td><code>' + escapeHtml(d.domain || '') + '</code></td><td>' + publishCell + '</td><td>' + dnsCell + '</td><td><code id="cnameVal-' + d.id + '" style="font-size:11px;word-break:break-all">' + cnameEsc + '</code> ' + copyCnameBtn + '</td><td style="white-space:nowrap;font-size:12px">' + createdAt + '</td><td>' + verifyBtn + '</td><td>' + actions + '</td></tr>';
       }).join('');
       } catch (e) {
         tbody.innerHTML = '<tr><td colspan="8">Erro ao carregar</td></tr>';
@@ -6658,10 +6865,10 @@
       const desc = (document.getElementById('newDomainDesc').value || '').trim();
       const msg = document.getElementById('domainMsg');
       if (!name) { if (msg) msg.textContent = 'Informe o domínio'; return; }
-      if (msg) msg.textContent = '';
+      if (msg) msg.textContent = 'Cadastrando...';
       try {
-        const linkRailway = !document.getElementById('newDomainLinkRailway') || document.getElementById('newDomainLinkRailway').checked;
-        const res = await fetch('/api/domains', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ domain: name, description: desc, link_railway: linkRailway }) });
+        const publish = !document.getElementById('newDomainLinkRailway') || document.getElementById('newDomainLinkRailway').checked;
+        const res = await fetch('/api/domains', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ domain: name, description: desc, publish: publish, link_railway: publish }) });
         if (res.status === 401) { window.location.href = '/login'; return; }
         const data = await res.json();
         if (!res.ok) { if (msg) msg.textContent = data.error || 'Erro'; return; }
@@ -6669,21 +6876,40 @@
         document.getElementById('newDomainDesc').value = '';
         document.getElementById('domainModal').classList.remove('active');
         loadDomains();
-        if (data.nextStep) { if (msg) msg.textContent = ''; alert('Domínio cadastrado. ' + data.nextStep + (data.railwayError ? '\n\nErro Railway: ' + data.railwayError : '')); }
+        if (data.nextStep) { if (msg) msg.textContent = ''; alert(data.nextStep); }
       } catch (e) { if (msg) msg.textContent = 'Erro de conexão'; }
+    }
+
+    async function applyDomainCloudflare(id) {
+      try {
+        const res = await fetch('/api/domains/' + id + '/cloudflare', { method: 'POST', credentials: 'include' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { alert(data.error || 'Não gravou o DNS na Cloudflare.'); return; }
+        alert(data.message || 'DNS gravado.');
+        loadDomains();
+      } catch (e) { alert('Erro de conexão'); }
+    }
+
+    async function verifyDomainRender(id) {
+      try {
+        const res = await fetch('/api/domains/' + id + '/verify', { method: 'POST', credentials: 'include' });
+        const data = await res.json().catch(() => ({}));
+        alert(res.ok ? (data.message || 'Verificação pedida.') : (data.error || 'Não verificou.'));
+        if (res.ok) loadDomains();
+      } catch (e) { alert('Erro de conexão'); }
     }
 
     function copyDomainCname(rowId) {
       const el = document.getElementById('cnameVal-' + rowId);
       const t = (el && el.textContent) ? el.textContent.trim() : '';
-      if (!t || t === '(sincronize com Railway)') return;
+      if (!t || t === '—' || t === '(sincronize com Railway)') return;
       if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(() => alert('CNAME copiado.')).catch(() => fallbackCopy(t)); }
       else fallbackCopy(t);
     }
     function copyDomainTxt(rowId) {
       const el = document.getElementById('txtVal-' + rowId);
       const t = (el && el.textContent) ? el.textContent.trim() : '';
-      if (!t || t === '(sincronize com Railway)') return;
+      if (!t || t === '—' || t === '(sincronize com Railway)') return;
       if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(() => alert('TXT de verificação copiado.')).catch(() => fallbackCopy(t)); }
       else fallbackCopy(t);
     }
@@ -6762,31 +6988,33 @@
     }
 
     async function publishDomainRailway(id) {
-      if (!confirm('Publicar este domínio no Railway agora?')) return;
+      const hostLabel = domainHostingCache === 'render' ? 'Render' : 'Railway';
+      if (!confirm('Publicar este domínio no ' + hostLabel + ' e tentar gravar o DNS agora?')) return;
       try {
         const res = await fetch('/api/domains/' + id + '/railway', { method: 'POST', credentials: 'include' });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { alert(data.error || 'Não publicou no Railway.'); return; }
-        alert(data.message || 'Publicado no Railway.');
+        if (!res.ok) { alert(data.error || ('Não publicou no ' + hostLabel + '.')); return; }
+        alert(data.message || ('Publicado no ' + hostLabel + '.'));
         loadDomains();
       } catch (e) { alert('Erro de conexão'); }
     }
     async function deleteDomain(id) {
-      if (!confirm('Remover este domínio do painel? Se ele estiver no Railway, também sai de lá.')) return;
+      const hostLabel = domainHostingCache === 'render' ? 'Render' : 'Railway';
+      if (!confirm('Remover este domínio do painel? Se ele estiver no ' + hostLabel + ' ou na Cloudflare, o painel também tenta limpar.')) return;
       try {
         const res = await fetch('/api/domains/' + id, { method: 'DELETE', credentials: 'include' });
         if (res.status === 401) { window.location.href = '/login'; return; }
         const data = await res.json().catch(() => ({}));
         if (res.status === 409) {
-          alert(data.message || 'Continua no painel e no Railway.');
+          alert(data.message || ('Continua no painel e no ' + hostLabel + '.'));
           return;
         }
         loadDomains();
         if (!res.ok) { alert(data.error || 'Erro ao remover'); return; }
-        if (data.railwayState === 'removed') alert('Removido do painel e do Railway.');
-        else if (data.railwayState === 'absent') alert('Removido do painel. Ele não estava no Railway.');
-        else if (data.railwayState === 'unconfigured') alert('Removido do painel. O Railway não foi consultado (variáveis ausentes).');
-        else alert('Removido do painel.');
+        const bits = ['Removido do painel.'];
+        if (data.renderState === 'removed' || data.railwayState === 'removed') bits.push('Saiu do ' + hostLabel + '.');
+        if (data.cloudflareRemoved) bits.push('CNAME removido da Cloudflare.');
+        alert(bits.join(' '));
       } catch (e) {}
     }
 
