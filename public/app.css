@@ -2047,3 +2047,106 @@ body.precision-os .last-update {
     animation: none !important;
   }
 }
+
+body.precision-os .dns-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-secondary);
+}
+body.precision-os .dns-connect-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 4px 0 18px;
+}
+body.precision-os .dns-connect-card {
+  background: linear-gradient(180deg, rgba(0, 212, 255, 0.06), rgba(12, 18, 32, 0.4));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 16px 14px;
+}
+body.precision-os .dns-connect-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+body.precision-os .dns-connect-label {
+  margin: 0 0 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+body.precision-os .dns-connect-card h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+body.precision-os .dns-connect-copy {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+body.precision-os .dns-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+body.precision-os .dns-connect-msg,
+body.precision-os .dns-detect {
+  min-height: 18px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+body.precision-os .dns-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.02);
+}
+body.precision-os .dns-pill.is-on {
+  color: var(--success);
+  border-color: rgba(61, 255, 154, 0.35);
+  background: var(--success-soft);
+}
+body.precision-os .dns-pill.is-warn {
+  color: var(--warning);
+  border-color: rgba(255, 176, 32, 0.35);
+  background: var(--warning-soft);
+}
+body.precision-os .dns-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+body.precision-os #domainsTable code,
+body.precision-os #domainsTable td:nth-child(2) {
+  white-space: nowrap;
+}
+body.precision-os #domainsTable td {
+  vertical-align: middle;
+}
+@media (max-width: 900px) {
+  body.precision-os .dns-connect-grid {
+    grid-template-columns: 1fr;
+  }
+}
