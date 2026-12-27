@@ -3091,10 +3091,24 @@ function checkRateLimit(ip) {
   }
   return { blocked: false };
 }
-/** Rede IPv6 do Meta (crawler e revisão). ipInCidr só cobre IPv4. */
+/**
+ * Faixas IPv4 oficiais do Meta (AS32934) — crawler, revisão e proxies
+ * (WhatsApp/Facebook). Lead real nunca origina da rede do Meta: vem de
+ * operadora residencial/móvel. Ex.: 57.141.18.x foi a origem de 227
+ * "aceitas" disfarçadas (Android 10; K / iPhone) no INFO EUA.
+ */
+const META_IPV4_CIDRS = [
+  '31.13.0.0/16', '45.64.40.0/22', '66.220.0.0/16', '69.63.0.0/16', '69.171.0.0/16',
+  '74.119.76.0/22', '102.132.96.0/20', '103.4.96.0/22', '129.134.0.0/16', '157.240.0.0/16',
+  '173.252.0.0/16', '179.60.192.0/22', '185.60.216.0/22', '199.201.64.0/22', '204.15.20.0/22',
+  '57.141.0.0/16'
+];
+
+/** Rede do Meta (crawler e revisão): IPv6 2a03:2880:: + IPv4 AS32934. */
 function isMetaInfrastructureIp(ip) {
   const norm = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
-  return norm.startsWith('2a03:2880:');
+  if (norm.startsWith('2a03:2880:')) return true;
+  return META_IPV4_CIDRS.some((cidr) => ipInCidr(norm, cidr));
 }
 
 /**
