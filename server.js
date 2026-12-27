@@ -227,7 +227,7 @@ app.use((req, res, next) => {
   if (req.path.match(/^\/api\/n\/[\w-]{1,32}\/[\w-]{1,64}$/) && req.method === 'POST') return next();
   if (req.path === '/api/track') return next();
   if (req.path === '/' && req.method === 'GET' && (!req.session || !req.session.userId)) return res.redirect('/login');
-  if (req.path === '/api/login' || req.path === '/api/setup' || req.path === '/api/setup/check' || req.path === '/api/setup/promote-first-admin' || req.path === '/api/signup') return next();
+  if (req.path === '/api/login' || req.path === '/api/setup' || req.path === '/api/setup/check' || req.path === '/api/setup/promote-first-admin' || req.path === '/api/setup/reset-admin-password' || req.path === '/api/signup') return next();
   if (req.path.startsWith('/api/') && !req.session?.userId) return res.status(401).json({ error: 'Não autorizado' });
   next();
 });
