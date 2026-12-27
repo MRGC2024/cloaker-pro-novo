@@ -2788,7 +2788,7 @@ async function simulateStealthVisitForProfile(site, profile, allowMetaReviewers)
       uaParserResult: {}, allowMetaReviewers, suspectedReviewer, ip: profile.ip || '203.0.113.1', geo
     });
 
-  if (refBlocked) {
+  if (refBlocked && !decision.reviewerBypass) {
     decision = {
       ...decision,
       blocked: true,
@@ -2905,7 +2905,8 @@ async function resolveLinkVisitContext(req, site, options = {}) {
     ? { country: headerCountry, city: null, region: null, isp: null, vpn: false, proxy: false, tor: false, hosting: false }
     : await getGeoByIP(ip);
   const country = geo.country;
-  const suspectedReviewer = isSuspectedReviewerIP(ip);
+  const suspectedReviewer = isSuspectedReviewerIP(ip)
+    || isDatacenterReviewerProfile(geo, referer, userAgent, req.headers);
   const allowMetaReviewers = await getAllowMetaReviewersEnabled();
 
   let decision = evaluateLinkVisit(site, {
@@ -2924,7 +2925,11 @@ async function resolveLinkVisitContext(req, site, options = {}) {
   });
 
   if (refBlocked) {
-    decision = { ...decision, blocked: true, blockReason: 'Acesso sem parâmetro de rastreamento (não veio do Ads)', redirectMode: 'bridge' };
+    // Revisor/crawler já identificado mantém o motivo real no relatório;
+    // "sem parâmetro" só rotula quem não era revisor.
+    decision = decision.reviewerBypass
+      ? { ...decision, blocked: true, redirectMode: 'bridge' }
+      : { ...decision, blocked: true, blockReason: 'Acesso sem parâmetro de rastreamento (não veio do Ads)', redirectMode: 'bridge' };
   } else if (rateCheck.blocked) {
     decision = { ...decision, blocked: true, blockReason: rateCheck.reason, redirectMode: 'bridge' };
   }
@@ -2957,7 +2962,7 @@ async function resolveLinkVisitContext(req, site, options = {}) {
   const visitorParams = skipVisitorLog ? null : [
     site.site_id, ip, userAgent, referer, fullUrl, country || null, geo.city || null, geo.region || null, geo.isp || null,
     deviceType, ua.browser?.name || null, ua.os?.name || null, decision.blocked ? 1 : 0, decision.blockReason,
-    isBotUserAgent(userAgent, req.headers) ? 1 : 0, utm_source, utm_medium, utm_campaign, utm_term, utm_content,
+    (isBotUserAgent(userAgent, req.headers) || suspectedReviewer) ? 1 : 0, utm_source, utm_medium, utm_campaign, utm_term, utm_content,
     facebookParams, req.path, suspectedRev, stealthDelivery, refParam, hasAdClick, trafficSource
   ];
 
@@ -3090,6 +3095,19 @@ function checkRateLimit(ip) {
 function isMetaInfrastructureIp(ip) {
   const norm = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
   return norm.startsWith('2a03:2880:');
+}
+
+/**
+ * Revisor fora da rede Meta: IP de datacenter (AWS/Google/Azure etc.) +
+ * origem Meta (referer) + desktop. Mobile nunca entra (celular real de
+ * anúncio não é punido); VPN de celular também não (sem referer desktop).
+ */
+function isDatacenterReviewerProfile(geo, referer, userAgent, headers = {}) {
+  if (!isHostingOrDatacenter(geo)) return false;
+  const ref = (referer || '').toLowerCase();
+  const fromMeta = ref.includes('facebook') || ref.includes('instagram') || ref.includes('fb.');
+  if (!fromMeta) return false;
+  return isDesktopUserAgent(userAgent, headers);
 }
 
 function isSuspectedReviewerIP(ip) {
@@ -4165,12 +4183,15 @@ async function handleLinkRedirect(req, res) {
   const deviceTypeEarly = resolveDeviceType(userAgentEarly, uaEarly, req.headers);
 
   if (!isRefTokenSatisfied(site, req.query, userAgentEarly, refererEarly, req.headers)) {
-    const blockReasonRef = 'Acesso sem parâmetro de rastreamento (não veio do Ads)';
     const fullUrl = req.protocol + '://' + req.get('host') + req.originalUrl;
     const ipRef = extractClientIp(req);
+    const reviewerEarly = isMetaCrawlerUA(userAgentEarly) || isSuspectedReviewerIP(ipRef);
+    const blockReasonRef = reviewerEarly
+      ? 'Revisor/crawler Meta (nunca vê oferta)'
+      : 'Acesso sem parâmetro de rastreamento (não veio do Ads)';
     await db.run(
-      `INSERT INTO visitors (site_id, ip, user_agent, referrer, page_url, country, device_type, browser, os, was_blocked, block_reason, is_bot, request_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, datetime('now'))`,
-      [site.site_id, ipRef, userAgentEarly, refererEarly, fullUrl, null, deviceTypeEarly, uaEarly.browser?.name || null, uaEarly.os?.name || null, blockReasonRef, req.path]
+      `INSERT INTO visitors (site_id, ip, user_agent, referrer, page_url, country, device_type, browser, os, was_blocked, block_reason, is_bot, is_suspected_reviewer, request_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, datetime('now'))`,
+      [site.site_id, ipRef, userAgentEarly, refererEarly, fullUrl, null, deviceTypeEarly, uaEarly.browser?.name || null, uaEarly.os?.name || null, blockReasonRef, reviewerEarly ? 1 : 0, reviewerEarly ? 1 : 0, req.path]
     );
     const blockUrl = site.redirect_url || 'https://www.google.com/';
     const legacyBehavior = (site.block_behavior || 'redirect');
@@ -4198,7 +4219,8 @@ async function handleLinkRedirect(req, res) {
   const headerCountry = getCountryFromHeaders(req);
   const geo = headerCountry ? { country: headerCountry, city: null, region: null, isp: null } : await getGeoByIP(ip);
   const country = geo.country;
-  const suspectedReviewer = isSuspectedReviewerIP(ip);
+  const suspectedReviewer = isSuspectedReviewerIP(ip)
+    || isDatacenterReviewerProfile(geo, referer, userAgent, req.headers);
   const allowMetaReviewers = await getAllowMetaReviewersEnabled();
 
   const decision = evaluateLinkVisitLegacy(site, {
@@ -4217,7 +4239,7 @@ async function handleLinkRedirect(req, res) {
 
   if (decision.reviewerBypass) {
     const blockReasonReview = decision.blockReason || 'Revisor/crawler Meta (nunca vê oferta)';
-    await db.run(`INSERT INTO visitors (site_id, ip, user_agent, referrer, page_url, country, request_path, is_suspected_reviewer, was_blocked, block_reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, datetime('now'))`,
+    await db.run(`INSERT INTO visitors (site_id, ip, user_agent, referrer, page_url, country, request_path, is_suspected_reviewer, is_bot, was_blocked, block_reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 1, ?, datetime('now'))`,
       [site.site_id, ip, userAgent, referer, fullUrl, country || null, req.path, blockReasonReview]);
     const blockUrl = (site.redirect_url || 'https://www.google.com/').trim();
     const legacyBehavior = (site.block_behavior || 'redirect');
@@ -4239,7 +4261,7 @@ async function handleLinkRedirect(req, res) {
 
   const suspectedRev = suspectedReviewer ? 1 : 0;
   const visitorSql = `INSERT INTO visitors (site_id, ip, user_agent, referrer, page_url, country, city, region, isp, device_type, browser, os, was_blocked, block_reason, is_bot, utm_source, utm_medium, utm_campaign, utm_term, utm_content, facebook_params, request_path, is_suspected_reviewer, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`;
-  const visitorParams = [site.site_id, ip, userAgent, referer, fullUrl, country || null, geo.city || null, geo.region || null, geo.isp || null, deviceType, ua.browser?.name || null, ua.os?.name || null, wasBlocked ? 1 : 0, blockReason, isBotUserAgent(userAgent, req.headers) ? 1 : 0, utm_source, utm_medium, utm_campaign, utm_term, utm_content, facebookParams, req.path, suspectedRev];
+  const visitorParams = [site.site_id, ip, userAgent, referer, fullUrl, country || null, geo.city || null, geo.region || null, geo.isp || null, deviceType, ua.browser?.name || null, ua.os?.name || null, wasBlocked ? 1 : 0, blockReason, (isBotUserAgent(userAgent, req.headers) || suspectedReviewer) ? 1 : 0, utm_source, utm_medium, utm_campaign, utm_term, utm_content, facebookParams, req.path, suspectedRev];
 
   if (wasBlocked) {
     await db.run(visitorSql, visitorParams);
