@@ -2906,7 +2906,7 @@ async function resolveLinkVisitContext(req, site, options = {}) {
     : await getGeoByIP(ip);
   const country = geo.country;
   const suspectedReviewer = isSuspectedReviewerIP(ip)
-    || isDatacenterReviewerProfile(geo, referer, userAgent, req.headers);
+    || isDatacenterReviewerProfile(geo, referer, userAgent, req.headers, { ip, hasAdProof: hasAdClickProof(site, req.query) });
   const allowMetaReviewers = await getAllowMetaReviewersEnabled();
 
   let decision = evaluateLinkVisit(site, {
@@ -3112,16 +3112,40 @@ function isMetaInfrastructureIp(ip) {
 }
 
 /**
- * Revisor fora da rede Meta: IP de datacenter (AWS/Google/Azure etc.) +
- * origem Meta (referer) + desktop. Mobile nunca entra (celular real de
- * anúncio não é punido); VPN de celular também não (sem referer desktop).
+ * Faixas de nuvem (AWS/Google/Azure) de onde a revisão do Meta opera
+ * quando sai da própria rede (ex.: rajada "Instagram app" de IPs AWS em
+ * 27/12/2026). Usuário real de operadora/residencial nunca origina daqui.
+ * ISP via geo vem vazio atrás da Cloudflare (país por header), por isso
+ * a detecção é por CIDR, sem depender de consulta externa.
  */
-function isDatacenterReviewerProfile(geo, referer, userAgent, headers = {}) {
-  if (!isHostingOrDatacenter(geo)) return false;
+const CLOUD_DATACENTER_CIDRS = [
+  // AWS
+  '44.192.0.0/10', '52.0.0.0/11', '54.144.0.0/12', '54.160.0.0/12', '54.176.0.0/12',
+  '54.192.0.0/11', '54.224.0.0/11', '34.208.0.0/12', '18.232.0.0/13', '3.208.0.0/12',
+  '13.52.0.0/14', '52.32.0.0/11',
+  // Google Cloud
+  '34.64.0.0/10', '35.184.0.0/13', '35.192.0.0/11',
+  // Microsoft Azure
+  '40.64.0.0/10', '20.32.0.0/11'
+];
+
+function isCloudDatacenterIp(ip) {
+  const norm = String(ip || '').trim().replace(/^::ffff:/, '');
+  return CLOUD_DATACENTER_CIDRS.some((cidr) => ipInCidr(norm, cidr));
+}
+
+/**
+ * Revisor fora da rede Meta: IP de nuvem/datacenter + origem Meta
+ * (referer ou prova de clique fbclid/ref). Vale para desktop E para
+ * UA de app (Instagram/Facebook) — celular real no app vem de operadora,
+ * nunca de AWS/Google/Azure. Por isso não exige desktop.
+ */
+function isDatacenterReviewerProfile(geo, referer, userAgent, headers = {}, opts = {}) {
+  const inCloud = isHostingOrDatacenter(geo) || (opts.ip && isCloudDatacenterIp(opts.ip));
+  if (!inCloud) return false;
   const ref = (referer || '').toLowerCase();
   const fromMeta = ref.includes('facebook') || ref.includes('instagram') || ref.includes('fb.');
-  if (!fromMeta) return false;
-  return isDesktopUserAgent(userAgent, headers);
+  return fromMeta || !!opts.hasAdProof;
 }
 
 function isSuspectedReviewerIP(ip) {
@@ -4234,7 +4258,7 @@ async function handleLinkRedirect(req, res) {
   const geo = headerCountry ? { country: headerCountry, city: null, region: null, isp: null } : await getGeoByIP(ip);
   const country = geo.country;
   const suspectedReviewer = isSuspectedReviewerIP(ip)
-    || isDatacenterReviewerProfile(geo, referer, userAgent, req.headers);
+    || isDatacenterReviewerProfile(geo, referer, userAgent, req.headers, { ip, hasAdProof: hasAdClickProof(site, req.query) });
   const allowMetaReviewers = await getAllowMetaReviewersEnabled();
 
   const decision = evaluateLinkVisitLegacy(site, {
