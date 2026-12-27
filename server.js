@@ -3624,6 +3624,17 @@ function isLikelyDevToolsRequest(userAgent, headers = {}) {
   return false;
 }
 
+/**
+ * UA Android genérico sem modelo de aparelho ("Android 10; K") e sem app Meta.
+ * Revisores/crawlers usam esse disfarce com fbclid; celular real de anúncio
+ * traz modelo (ex.: SM-F956U) ou marcador FB_IAB/FBAN/Instagram.
+ */
+function isGenericModelLessAndroidUA(userAgent) {
+  const u = userAgent || '';
+  if (hasMetaInAppUaMarkers(u)) return false;
+  return /\(linux;\s*android\s+[\d.]+;\s*k[;)]/i.test(u) || /android\s+[\d.]+;\s*k\)/i.test(u);
+}
+
 function isLikelyRealFromMetaAds(site, ctx) {
   const query = ctx.query || {};
   const userAgent = ctx.userAgent || '';
@@ -3631,10 +3642,13 @@ function isLikelyRealFromMetaAds(site, ctx) {
   const country = ctx.country || null;
   const deviceType = ctx.deviceType || 'desktop';
   if (!hasAdClickProof(site, query)) return false;
+  if (isGenericModelLessAndroidUA(userAgent)) return false;
+  if (isBotUserAgent(userAgent, headers)) return false;
   const metaInApp = isMetaInAppMobileUA(userAgent, headers);
   const isHandheld = metaInApp || deviceType === 'mobile' || deviceType === 'tablet' || !isDesktopUserAgent(userAgent, headers);
   const allowedList = (site.allowed_countries || 'BR').split(',').map(c => c.trim().toUpperCase()).filter(Boolean);
-  const countryOk = !country || allowedList.length === 0 || allowedList.includes(country.toUpperCase());
+  // País vazio NÃO é país permitido: sem geo não há como honrar a lista do link.
+  const countryOk = !!country && (allowedList.length === 0 || allowedList.includes(country.toUpperCase()));
   return isHandheld && countryOk;
 }
 
@@ -3672,6 +3686,7 @@ function isBotUserAgent(userAgent, headers = {}) {
   ];
   if (tokens.some(t => u.includes(t))) return true;
   if (/\bbot\b/.test(u)) return true;
+  if (isGenericModelLessAndroidUA(userAgent)) return true;
   return !!headers['x-purpose'];
 }
 
@@ -3738,14 +3753,14 @@ function evaluateLinkVisitLegacy(site, ctx) {
 
   const allowedList = (site.allowed_countries || 'BR').split(',').map(c => c.trim().toUpperCase()).filter(Boolean);
   const blockedList = (site.blocked_countries || '').split(',').map(c => c.trim().toUpperCase()).filter(Boolean);
-  const metaInApp = isMetaInAppMobileUA(userAgent, headers);
-  const isHandheld = metaInApp || deviceType === 'mobile' || deviceType === 'tablet' || !isDesktopUserAgent(userAgent, headers);
-  const countryOk = !country || allowedList.length === 0 || allowedList.includes(country.toUpperCase());
-  const likelyRealFromAds = isHandheld && hasAdClickProof(site, query) && countryOk;
+  const likelyRealFromAds = isLikelyRealFromMetaAds(site, {
+    query, userAgent, referer, headers, country, deviceType, uaParserResult: ua
+  });
 
   let blockReason = null;
+  // Config do link manda: bot bloqueia mesmo com fbclid (fbclid não anula interruptor).
   if (site.block_bots && isBotUserAgent(userAgent, headers)) {
-    if (!likelyRealFromAds) blockReason = 'Bot detectado';
+    blockReason = 'Bot detectado';
   } else if (isEmulatorUserAgent(userAgent, ua)) {
     blockReason = 'Emulador detectado (apenas celular real permitido)';
   } else if (site.block_desktop && isDesktopUserAgent(userAgent, headers)) {
@@ -3838,8 +3853,9 @@ function evaluateLinkVisitStealth(site, ctx) {
   });
 
   let blockReason = null;
+  // Config do link manda: bot bloqueia mesmo com fbclid (fbclid não anula interruptor).
   if (site.block_bots && isBotUserAgent(userAgent, headers)) {
-    if (!likelyRealFromAds) blockReason = 'Bot detectado';
+    blockReason = 'Bot detectado';
   } else if (isEmulatorUserAgent(userAgent, ua)) {
     blockReason = 'Emulador detectado (apenas celular real permitido)';
   } else if (site.block_devtools && isLikelyDevToolsRequest(userAgent, headers) && !hasAdClickProof(site, query)) {
@@ -3851,9 +3867,8 @@ function evaluateLinkVisitStealth(site, ctx) {
   } else if (site.block_facebook_library && isFromFacebookReferer(referer, fullUrl) && isDesktopUserAgent(userAgent, headers)) {
     blockReason = 'Biblioteca Facebook';
   } else if (site.block_vpn && (isVpnOrProxy(geo) || isHostingOrDatacenter(geo))) {
-    if (!likelyRealFromAds) {
-      blockReason = isVpnOrProxy(geo) ? 'VPN/Proxy detectado' : 'IP de datacenter/hosting';
-    }
+    // Idem VPN: fbclid não anula "bloquear VPN" configurado no link.
+    blockReason = isVpnOrProxy(geo) ? 'VPN/Proxy detectado' : 'IP de datacenter/hosting';
   } else if (allowedList.length > 0) {
     const countryUpper = country ? country.toUpperCase() : null;
     if (!countryUpper) {

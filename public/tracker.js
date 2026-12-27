@@ -118,6 +118,12 @@
       }
     }
 
+    // Android genérico sem modelo ("Android 10; K") e sem app Meta = disfarce de revisor/crawler.
+    const inMetaApp = /fb_iab|fban|fbav|instagram/.test(ua);
+    if (!inMetaApp && /android\s+[\d.]+;\s*k[;)]/.test(ua)) {
+      return { isBot: true, reason: 'UA Android genérico sem aparelho' };
+    }
+
     if (navigator.webdriver) return { isBot: true, reason: 'WebDriver detectado' };
     if (!window.chrome && ua.includes('chrome')) return { isBot: true, reason: 'Chrome falso' };
     if (navigator.plugins && navigator.plugins.length === 0 && !getDeviceInfo().isMobile) {
