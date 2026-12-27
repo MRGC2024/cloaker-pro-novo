@@ -3,27 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Uplink — Cloaker Orbital OS</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2303060c'/%3E%3Cpath d='M8 22V10h6.2c3.4 0 5.5 1.9 5.5 4.7 0 2.9-2.1 4.8-5.5 4.8H11.4V22H8zm3.4-5.3h2.6c1.6 0 2.5-.9 2.5-2.2S15.6 12.3 14 12.3h-2.6v4.4z' fill='%2300d4ff'/%3E%3C/svg%3E" type="image/svg+xml">
+  <title>Entrar — Cloaker</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0b0d'/%3E%3Cpath d='M8 22V10h6.2c3.4 0 5.5 1.9 5.5 4.7 0 2.9-2.1 4.8-5.5 4.8H11.4V22H8zm3.4-5.3h2.6c1.6 0 2.5-.9 2.5-2.2S15.6 12.3 14 12.3h-2.6v4.4z' fill='%233ecf8e'/%3E%3C/svg%3E" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Oxanium:wght@500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Sora:wght@600;700;800&amp;display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     :root {
-      --bg: #03060c;
-      --panel: #070b14;
-      --line: rgba(125, 249, 255, 0.14);
-      --text: #f4f7fb;
-      --muted: #8b97ab;
-      --dim: #5c677a;
-      --accent: #00d4ff;
-      --accent-bright: #7df9ff;
-      --accent-ink: #021018;
-      --danger: #ff4d4d;
-      --success: #3dff9a;
-      --info: #7aa2ff;
+      --bg: #0a0b0d;
+      --panel: #101216;
+      --line: rgba(255, 255, 255, 0.09);
+      --text: #f4f6f5;
+      --muted: #9aa3ab;
+      --dim: #5f666e;
+      --accent: #3ecf8e;
+      --accent-bright: #8ce8bd;
+      --accent-ink: #04120b;
+      --danger: #f26d6d;
+      --success: #3ecf8e;
+      --info: #6e9bff;
     }
     html { color-scheme: dark; }
     i[class^="ri-"], i[class*=" ri-"] {
@@ -38,15 +38,15 @@
       100% { transform: translateY(140%); opacity: 0; }
     }
     @keyframes mark-pulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(0, 212, 255, 0.4); }
-      50% { box-shadow: 0 0 0 8px rgba(0, 212, 255, 0); }
+      0%, 100% { box-shadow: 0 0 0 0 rgba(62, 207, 142, 0.4); }
+      50% { box-shadow: 0 0 0 8px rgba(62, 207, 142, 0); }
     }
     @keyframes rise {
       from { opacity: 0; transform: translateY(12px); }
       to { opacity: 1; transform: translateY(0); }
     }
     body {
-      font-family: "Space Grotesk", system-ui, sans-serif;
+      font-family: "Inter", system-ui, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
@@ -280,16 +280,16 @@
     <aside class="os-gate-brand">
       <div>
         <span class="os-mark" aria-hidden="true">C</span>
-        <p class="os-kicker">Orbital OS · Uplink</p>
+        <p class="os-kicker">Painel de proteção</p>
         <h1>Cloaker</h1>
-        <p>Telemetria de missão, campanhas e bloqueio no mesmo console. Horário de Brasília.</p>
+        <p>Campanhas, tráfego e proteção dos seus links em um único console.</p>
       </div>
-      <p class="os-gate-foot">Canal seguro · acesso restrito</p>
+      <p class="os-gate-foot">Acesso restrito · Conexão segura</p>
     </aside>
     <main class="os-gate-form">
       <div class="os-form">
-        <h2>Autenticar</h2>
-        <p class="lead">Identifique-se para abrir a central de voo.</p>
+        <h2>Entrar</h2>
+        <p class="lead">Entre com seu usuário e senha para acessar o painel.</p>
         <form id="loginForm">
           <div class="form-group">
             <label class="form-label" for="username">Usuário</label>
@@ -301,7 +301,7 @@
           </div>
           <button type="submit" class="btn-login" id="loginBtn">
             <i class="ri-rocket-2-line"></i>
-            <span>Iniciar uplink</span>
+            <span>Entrar no painel</span>
           </button>
           <div id="loginMsg" class="msg"></div>
         </form>
