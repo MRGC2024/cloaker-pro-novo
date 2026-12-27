@@ -305,6 +305,21 @@ app.get('/api/setup/promote-first-admin', async (req, res) => {
   res.json({ success: true, message: 'Primeiro usuário promovido a administrador. Faça login com: ' + first.username });
 });
 
+// API: Recuperação – redefinir a senha do primeiro administrador (esqueci a senha).
+// Só funciona com SETUP_RECOVERY_TOKEN definido no ambiente; sem a variável, responde 403 sempre.
+// Uso único recomendado: definir a variável, chamar uma vez, remover a variável.
+app.post('/api/setup/reset-admin-password', async (req, res) => {
+  const secret = process.env.SETUP_RECOVERY_TOKEN;
+  const { token, newPassword } = req.body || {};
+  if (!secret || !token || token !== secret) return res.status(403).json({ error: 'Token inválido ou não configurado.' });
+  if (!newPassword || String(newPassword).length < 10) return res.status(400).json({ error: 'Nova senha (mín. 10 caracteres) obrigatória.' });
+  const admin = await db.get("SELECT id, username FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1");
+  if (!admin) return res.status(404).json({ error: 'Nenhum administrador encontrado.' });
+  const hash = bcrypt.hashSync(String(newPassword), 10);
+  await db.run('UPDATE users SET password_hash = ?, status = ? WHERE id = ?', [hash, 'active', admin.id]);
+  res.json({ success: true, username: admin.username });
+});
+
 // API: Configurações (domínio do cloaker – por usuário: cada user tem seu próprio domínio)
 app.get('/api/settings', async (req, res) => {
   if (!req.session || !req.session.userId) return res.status(401).json({ error: 'Não autorizado' });
