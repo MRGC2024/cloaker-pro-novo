@@ -23,6 +23,7 @@ const { createTelegramService } = require('./services/telegramService');
 const { createFallbackService } = require('./services/fallbackService');
 const { getStealthPagePack, getStealthWhiteGrayPack, listStealthThemes, resolveThemeKey, buildInviteBridgeHtml, buildLoadingBridgeHtml, normalizeImageUrl } = require('./services/stealthPageTemplates');
 const { generateBridgeFingerprint } = require('./services/bridgePageVariations');
+const cloudIpRanges = require('./services/cloudIpRanges');
 
 const app = express();
 app.disable('x-powered-by');
@@ -3146,7 +3147,7 @@ const CLOUD_DATACENTER_CIDRS = [
 
 function isCloudDatacenterIp(ip) {
   const norm = String(ip || '').trim().replace(/^::ffff:/, '');
-  return CLOUD_DATACENTER_CIDRS.some((cidr) => ipInCidr(norm, cidr));
+  return CLOUD_DATACENTER_CIDRS.some((cidr) => ipInCidr(norm, cidr)) || cloudIpRanges.isCloudIp(norm);
 }
 
 /**
@@ -4457,6 +4458,7 @@ async function bootDatabaseWithRetry(maxAttempts = 8) {
 }
 
 async function startBackgroundJobs() {
+  cloudIpRanges.startCloudIpRanges();
   await runMonitoredJob('meta_ips_load', loadMetaReviewerIPs);
   await runMonitoredJob('learned_bots_load', loadLearnedBotPatterns);
   await runMonitoredJob('purge_false_meta_bots', purgeFalseMetaInAppBotPatterns);
